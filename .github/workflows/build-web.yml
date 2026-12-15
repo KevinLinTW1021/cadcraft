@@ -2,6 +2,8 @@ name: Build CADCraft Web
 
 on:
   workflow_dispatch:
+  push:
+    branches: [zh-tw]
 
 permissions:
   contents: read
@@ -13,6 +15,13 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Generate Taiwan Chinese catalogs
+        if: github.ref_name == 'zh-tw'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y opencc
+          python3 scripts/generate_zh_tw.py
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
