@@ -3,7 +3,7 @@ name: Build CADCraft Web
 on:
   workflow_dispatch:
   push:
-    branches: [zh-tw]
+    branches: [zh-tw-dwg]
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Generate Taiwan Chinese catalogs
-        if: github.ref_name == 'zh-tw'
+        if: github.ref_name == 'zh-tw-dwg'
         run: |
           sudo apt-get update
           sudo apt-get install -y opencc
@@ -44,12 +44,12 @@ jobs:
 
       - name: Build CADCraft Web
         working-directory: apps/cadcraft-web
-        run: trunk build --release --public-url /cadcraft/
+        run: trunk build --release --public-url /cadcraft-test/
 
       - name: Upload Web Build
         uses: actions/upload-artifact@v4
         with:
-          name: cadcraft-web
+          name: cadcraft-web-dwg-test
           path: dist/web/
           if-no-files-found: error
 
