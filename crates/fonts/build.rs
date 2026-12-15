@@ -60,7 +60,7 @@ fn craft_fonts(dir: &std::path::Path) -> Result<String, String> {
         }
         let has = |script: &str| scripts.split(',').any(|s| s.trim() == script);
         let web_face =
-            (*family == "BIZ UDPGothic" && *style == "Regular") || has("Arab") || has("Geor") || has("Taml") || (has("Thai") && *style == "Regular");
+            (*family == "BIZ UDPGothic" && *style == "Regular") || (has("Hant") && *style == "Regular") || has("Arab") || has("Geor") || has("Taml") || (has("Thai") && *style == "Regular");
         if wasm && !web_face {
             continue;
         }

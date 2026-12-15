@@ -23,6 +23,17 @@ jobs:
           sudo apt-get install -y opencc
           python3 scripts/generate_zh_tw.py
 
+      - name: Prepare Taiwan Chinese font
+        run: |
+          mkdir -p "$RUNNER_TEMP/tw-fonts/fonts"
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf' -o "$RUNNER_TEMP/tw-fonts/fonts/NotoSansTC.ttf"
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt' -o "$RUNNER_TEMP/tw-fonts/fonts/OFL.txt"
+          sudo apt-get install -y fonttools
+          fonttools varLib.instancer "$RUNNER_TEMP/tw-fonts/fonts/NotoSansTC.ttf" wght=400 -o "$RUNNER_TEMP/tw-fonts/fonts/NotoSansTC-Regular.ttf"
+          printf '%s\n' 'Noto Sans TC | Regular | fonts/NotoSansTC-Regular.ttf | Hant,Latn | OFL-1.1 | fonts/OFL.txt' > "$RUNNER_TEMP/tw-fonts/fonts/manifest.txt"
+          echo "CRAFT_FONTS_DIR=$RUNNER_TEMP/tw-fonts" >> "$GITHUB_ENV"
+          echo "CRAFT_FONTS_REQUIRED=1" >> "$GITHUB_ENV"
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -41,3 +52,9 @@ jobs:
           name: cadcraft-web
           path: dist/web/
           if-no-files-found: error
+
+      - name: Upload font license
+        uses: actions/upload-artifact@v4
+        with:
+          name: font-license
+          path: ${{ runner.temp }}/tw-fonts/fonts/OFL.txt
