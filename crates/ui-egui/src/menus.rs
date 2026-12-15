@@ -409,7 +409,11 @@ fn user_qsave(app: &mut CadApp) -> Option<Result<Value, String>> {
         return Some(crate::file_provider_app::save(app, false));
     }
     if app.session.state().is_ok_and(|s| s.path.is_none()) {
-        return run_ui_command(app, "ui.saveas", &Value::Null);
+        let opened_as = app.session.state().ok().and_then(|s| {
+            crate::SaveFormat::parse(std::path::Path::new(&s.title).extension()?.to_str()?)
+        });
+        let params = opened_as.map_or(Value::Null, |f| json!({ "format": f.as_str() }));
+        return run_ui_command(app, "ui.saveas", &params);
     }
     if app.hold_lossy_save() {
         return Some(Ok(Value::Null));
