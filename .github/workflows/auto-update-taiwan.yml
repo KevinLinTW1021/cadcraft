@@ -1,0 +1,92 @@
+name: Auto update CADCraft Taiwan
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 19 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cadcraft-taiwan-release
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Taiwan branch
+        uses: actions/checkout@v4
+        with:
+          ref: zh-tw
+          fetch-depth: 0
+
+      - name: Merge latest upstream stable release
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tag=$(gh api repos/storytold/cadcraft/releases/latest --jq .tag_name)
+          git fetch --no-tags https://github.com/storytold/cadcraft.git "refs/tags/$tag"
+          git merge --no-edit FETCH_HEAD
+          sha=$(git rev-parse HEAD)
+          release="tw-${sha:0:12}"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          if gh release view "$release" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate Taiwan Chinese catalogs
+        if: steps.sync.outputs.build == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y opencc
+          python3 scripts/generate_zh_tw.py
+
+      - name: Prepare Taiwan Chinese font
+        if: steps.sync.outputs.build == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tw-fonts/fonts"
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf' -o "$RUNNER_TEMP/tw-fonts/fonts/NotoSansTC.ttf"
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanstc/OFL.txt' -o "$RUNNER_TEMP/tw-fonts/fonts/OFL.txt"
+          sudo apt-get install -y fonttools
+          fonttools varLib.instancer "$RUNNER_TEMP/tw-fonts/fonts/NotoSansTC.ttf" wght=400 -o "$RUNNER_TEMP/tw-fonts/fonts/NotoSansTC-Regular.ttf"
+          printf '%s\n' 'Noto Sans TC | Regular | fonts/NotoSansTC-Regular.ttf | Hant,Latn | OFL-1.1 | fonts/OFL.txt' > "$RUNNER_TEMP/tw-fonts/fonts/manifest.txt"
+          echo "CRAFT_FONTS_DIR=$RUNNER_TEMP/tw-fonts" >> "$GITHUB_ENV"
+          echo "CRAFT_FONTS_REQUIRED=1" >> "$GITHUB_ENV"
+
+      - name: Install Rust
+        if: steps.sync.outputs.build == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Trunk
+        if: steps.sync.outputs.build == 'true'
+        run: cargo install trunk --locked
+
+      - name: Build CADCraft Web
+        if: steps.sync.outputs.build == 'true'
+        working-directory: apps/cadcraft-web
+        run: trunk build --release --public-url /cadcraft/
+
+      - name: Package and publish verified build
+        if: steps.sync.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ steps.sync.outputs.release }}
+        run: |
+          set -euo pipefail
+          test -s dist/web/index.html
+          find dist/web -name '*.wasm' -size +0c | grep -q .
+          cp "$RUNNER_TEMP/tw-fonts/fonts/OFL.txt" dist/web/OFL-NotoSansTC.txt
+          tar -czf cadcraft-web.tar.gz -C dist/web .
+          sha256sum cadcraft-web.tar.gz > cadcraft-web.tar.gz.sha256
+          git push origin HEAD:zh-tw
+          gh release create "$RELEASE" cadcraft-web.tar.gz cadcraft-web.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "CADCraft Taiwan $RELEASE" --notes "Automated Taiwan web build." --latest
