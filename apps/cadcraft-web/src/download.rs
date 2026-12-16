@@ -22,10 +22,11 @@ pub fn download(name: &str, mime: &str, bytes: &[u8]) -> Result<(), String> {
     let body = document.body().ok_or("the page has no body")?;
     let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
     let options = web_sys::BlobPropertyBag::new();
-    options.set_type(mime);
+    let printing = mime == "application/x-cadcraft-print-pdf";
+    options.set_type(if printing { "application/pdf" } else { mime });
     let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).map_err(js_error)?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(js_error)?;
-    if mime == "application/pdf" {
+    if printing {
         match offer_pdf_preview(&document, &body, &url, name) {
             Ok(()) => return Ok(()),
             Err(error) => log::warn!("PDF preview unavailable, downloading instead: {error}"),
@@ -73,9 +74,9 @@ fn js_error(e: wasm_bindgen::JsValue) -> String {
      panel.set_attribute("data-pdf-url", url).map_err(js_error)?;
      panel.set_attribute("style", "position:fixed;right:20px;bottom:48px;z-index:2147483647;background:#fff;color:#222;padding:16px;border:1px solid #888;border-radius:8px;font:15px sans-serif;max-width:320px;box-shadow:0 2px 12px #0004").map_err(js_error)?;
      let note = document.create_element("p").map_err(js_error)?;
-     note.set_text_content(Some("列印工程圖：請選擇相同紙張、實際大小（100%），關閉符合紙張及自動縮放。"));
+     note.set_text_content(Some("開啟預覽後按列印圖示（或 Ctrl+P），選擇實體印表機、相同紙張、實際大小（100%），關閉符合紙張及自動縮放。"));
      panel.append_child(&note).map_err(js_error)?;
-     for (label, download_file) in [("開啟列印預覽", false), ("下載 PDF", true)] {
+     for (label, download_file) in [("開啟印表機列印預覽", false), ("下載 PDF", true)] {
          let link = document.create_element("a").map_err(js_error)?
              .dyn_into::<web_sys::HtmlAnchorElement>().map_err(|_| "could not create PDF link".to_string())?;
          link.set_href(url);

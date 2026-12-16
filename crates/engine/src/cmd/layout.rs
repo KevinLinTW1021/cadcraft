@@ -1110,7 +1110,12 @@ fn run_plot(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
             }
             #[cfg(target_arch = "wasm32")]
             {
-                super::exchange::deliver_file(cmd, _path, &bytes, super::file::deliver())?;
+                if format == "pdf" && p.get("browserPrint").and_then(Value::as_bool) == Some(true) {
+                    let deliver = super::file::deliver().ok_or_else(|| bad(cmd, "browser printing is unavailable"))?;
+                    deliver(_path, "application/x-cadcraft-print-pdf", &bytes).map_err(|e| bad(cmd, e))?;
+                } else {
+                    super::exchange::deliver_file(cmd, _path, &bytes, super::file::deliver())?;
+                }
                 let mut r = json!({ "path": _path, "bytes": bytes.len(), "layout": layout, "pages": pages, "format": format });
                 super::file::report_notes(s, &mut r, notes);
                 r

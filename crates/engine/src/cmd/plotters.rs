@@ -142,6 +142,8 @@ const BUILTIN: [(&str, PlotOutput, &str); 3] = [
 
 /// A page setup's "no device" name.
 const NO_DEVICE: &str = "None";
+#[cfg(target_arch = "wasm32")]
+const BROWSER_PRINTER: &str = "實體印表機 (Browser Printer)";
 
 fn builtin(name: &str, output: PlotOutput, description: &str) -> PlotterConfig {
     let papers = cadcraft_render::PAPER_SIZES
@@ -161,10 +163,15 @@ fn builtin(name: &str, output: PlotOutput, description: &str) -> PlotterConfig {
 }
 
 fn builtins() -> Vec<PlotterConfig> {
-    BUILTIN.iter().map(|(n, o, d)| builtin(n, *o, d)).collect()
+    let devices: Vec<_> = BUILTIN.iter().map(|(n, o, d)| builtin(n, *o, d)).collect();
+    #[cfg(target_arch = "wasm32")]
+    let devices = { let mut v = devices; v.insert(0, builtin(BROWSER_PRINTER, PlotOutput::Pdf, "Browser print dialog")); v };
+    devices
 }
 
 fn is_builtin(name: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if name.trim().eq_ignore_ascii_case(BROWSER_PRINTER) { return true; }
     BUILTIN.iter().any(|(n, _, _)| n.eq_ignore_ascii_case(name.trim()))
 }
 
@@ -202,6 +209,8 @@ pub fn find_device(name: &str) -> Option<PlotterConfig> {
     if n.is_empty() || n.eq_ignore_ascii_case(NO_DEVICE) {
         return None;
     }
+    #[cfg(target_arch = "wasm32")]
+    if n.eq_ignore_ascii_case(BROWSER_PRINTER) { return Some(builtin(BROWSER_PRINTER, PlotOutput::Pdf, "Browser print dialog")); }
     if let Some((b, o, d)) = BUILTIN.iter().find(|(b, _, _)| b.eq_ignore_ascii_case(n)) {
         return Some(builtin(b, *o, d));
     }
@@ -357,6 +366,8 @@ pub(crate) fn plot_options(s: &Session, p: &Value, cmd: &str) -> Result<Value> {
         return Ok(out);
     };
     o.remove("device");
+    #[cfg(target_arch = "wasm32")]
+    if cmd == "plot" && dev.name == BROWSER_PRINTER { o.insert("browserPrint".into(), json!(true)); }
     let output = if cmd == "exportpdf" { PlotOutput::Pdf } else { by_path.unwrap_or(dev.output) };
     o.insert("output".into(), json!(output.as_str()));
     o.insert("resolution".into(), json!(dev.resolution));
