@@ -25,16 +25,15 @@ pub fn download(name: &str, mime: &str, bytes: &[u8]) -> Result<(), String> {
     options.set_type(mime);
     let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).map_err(js_error)?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(js_error)?;
+    if mime == "application/pdf" {
+        match offer_pdf_preview(&document, &body, &url, name) {
+            Ok(()) => return Ok(()),
+            Err(error) => log::warn!("PDF preview unavailable, downloading instead: {error}"),
+        }
+    }
     if let Err(e) = click_link(&document, &body, &url, name) {
         let _ = web_sys::Url::revoke_object_url(&url);
         return Err(e);
-    }
-    // Keep the normal download, and offer a user-activated PDF preview for printing.
-    if mime == "application/pdf" {
-        if let Err(error) = offer_pdf_preview(&document, &body, &url) {
-            log::warn!("PDF print preview unavailable: {error}");
-        }
-        return Ok(());
     }
     let later = url.clone();
     let revoke = wasm_bindgen::closure::Closure::once_into_js(move || {
@@ -65,24 +64,37 @@ fn js_error(e: wasm_bindgen::JsValue) -> String {
     e.as_string().unwrap_or_else(|| format!("{e:?}"))
 }
 
- // A real DOM link preserves user activation and avoids printing the CAD canvas.
- // The browser's PDF viewer supplies its own Print command.
- fn offer_pdf_preview(document: &web_sys::Document, body: &web_sys::HtmlElement, url: &str) -> Result<(), String> {
+
+ // Keep the vector PDF in memory. A user-activated link opens the native PDF
+ // viewer, which owns printer selection and actual-size printing.
+ fn offer_pdf_preview(document: &web_sys::Document, body: &web_sys::HtmlElement, url: &str, name: &str) -> Result<(), String> {
+     let panel = document.create_element("div").map_err(js_error)?;
+     panel.set_id("cadcraft-pdf-print");
+     panel.set_attribute("data-pdf-url", url).map_err(js_error)?;
+     panel.set_attribute("style", "position:fixed;right:20px;bottom:48px;z-index:2147483647;background:#fff;color:#222;padding:16px;border:1px solid #888;border-radius:8px;font:15px sans-serif;max-width:320px;box-shadow:0 2px 12px #0004").map_err(js_error)?;
+     let note = document.create_element("p").map_err(js_error)?;
+     note.set_text_content(Some("列印工程圖：請選擇相同紙張、實際大小（100%），關閉符合紙張及自動縮放。"));
+     panel.append_child(&note).map_err(js_error)?;
+     for (label, download_file) in [("開啟列印預覽", false), ("下載 PDF", true)] {
+         let link = document.create_element("a").map_err(js_error)?
+             .dyn_into::<web_sys::HtmlAnchorElement>().map_err(|_| "could not create PDF link".to_string())?;
+         link.set_href(url);
+         link.set_text_content(Some(label));
+         if download_file { link.set_download(name); } else { link.set_target("_blank"); link.set_rel("noopener"); }
+         link.set_attribute("style", "display:inline-block;margin:4px;padding:8px;background:#245b91;color:white;border-radius:4px;text-decoration:none").map_err(js_error)?;
+         panel.append_child(&link).map_err(js_error)?;
+     }
+     let close = document.create_element("button").map_err(js_error)?;
+     close.set_text_content(Some("關閉"));
+     let panel_copy = panel.clone();
+     let close_cb = wasm_bindgen::closure::Closure::once_into_js(move || { panel_copy.remove(); });
+     close.add_event_listener_with_callback("click", close_cb.unchecked_ref()).map_err(js_error)?;
+     panel.append_child(&close).map_err(js_error)?;
      if let Some(old) = document.get_element_by_id("cadcraft-pdf-print") {
-         if let Some(previous) = old.get_attribute("data-pdf-url") {
-             let _ = web_sys::Url::revoke_object_url(&previous);
-         }
          old.remove();
      }
-     let link = document.create_element("a").map_err(js_error)?
-         .dyn_into::<web_sys::HtmlAnchorElement>().map_err(|_| "could not create PDF preview link".to_string())?;
-     link.set_id("cadcraft-pdf-print");
-     link.set_href(url);
-     link.set_target("_blank");
-     link.set_rel("noopener");
-     link.set_text_content(Some("開啟 PDF／列印"));
-     link.set_attribute("data-pdf-url", url).map_err(js_error)?;
-     link.set_attribute("style", "position:fixed;right:20px;bottom:48px;z-index:2147483647;background:#245b91;color:white;padding:12px 18px;border-radius:6px;font:16px sans-serif;text-decoration:none").map_err(js_error)?;
-     body.append_child(&link).map_err(js_error)?;
+     body.append_child(&panel).map_err(js_error)?;
+     // Leave opened viewer URLs valid for the document lifetime; revoking them
+     // while a PDF viewer is loading can break printing in some browsers.
      Ok(())
  }
