@@ -6,7 +6,11 @@ on:
     branches: [zh-tw]
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: cadcraft-taiwan-release
+  cancel-in-progress: false
 
 jobs:
   build-web:
@@ -39,8 +43,14 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Rust compilation cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: taiwan-web
       - name: Install Trunk
-        run: cargo install trunk --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
 
       - name: Build CADCraft Web
         working-directory: apps/cadcraft-web
@@ -58,3 +68,22 @@ jobs:
         with:
           name: font-license
           path: ${{ runner.temp }}/tw-fonts/fonts/OFL.txt
+
+      - name: Publish Taiwan release
+        if: github.ref_name == 'zh-tw'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          release="tw-${sha:0:12}"
+          test -s dist/web/index.html
+          find dist/web -name '*.wasm' -size +0c | grep -q .
+          cp "$RUNNER_TEMP/tw-fonts/fonts/OFL.txt" dist/web/OFL-NotoSansTC.txt
+          tar -czf cadcraft-web.tar.gz -C dist/web .
+          sha256sum cadcraft-web.tar.gz > cadcraft-web.tar.gz.sha256
+          if gh release view "$release" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists"
+          elif [ "$(git ls-remote origin refs/heads/zh-tw | cut -f1)" = "$sha" ]; then
+            gh release create "$release" cadcraft-web.tar.gz cadcraft-web.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --target "$sha" --title "CADCraft Taiwan $release" --notes "Automated Taiwan web build." --latest
+          fi
