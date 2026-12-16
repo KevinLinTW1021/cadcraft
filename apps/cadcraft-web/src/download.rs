@@ -29,6 +29,13 @@ pub fn download(name: &str, mime: &str, bytes: &[u8]) -> Result<(), String> {
         let _ = web_sys::Url::revoke_object_url(&url);
         return Err(e);
     }
+    // Keep the normal download, and offer a user-activated PDF preview for printing.
+    if mime == "application/pdf" {
+        if let Err(error) = offer_pdf_preview(&document, &body, &url) {
+            log::warn!("PDF print preview unavailable: {error}");
+        }
+        return Ok(());
+    }
     let later = url.clone();
     let revoke = wasm_bindgen::closure::Closure::once_into_js(move || {
         let _ = web_sys::Url::revoke_object_url(&later);
@@ -57,3 +64,25 @@ fn click_link(document: &web_sys::Document, body: &web_sys::HtmlElement, url: &s
 fn js_error(e: wasm_bindgen::JsValue) -> String {
     e.as_string().unwrap_or_else(|| format!("{e:?}"))
 }
+
+ // A real DOM link preserves user activation and avoids printing the CAD canvas.
+ // The browser's PDF viewer supplies its own Print command.
+ fn offer_pdf_preview(document: &web_sys::Document, body: &web_sys::HtmlElement, url: &str) -> Result<(), String> {
+     if let Some(old) = document.get_element_by_id("cadcraft-pdf-print") {
+         if let Some(previous) = old.get_attribute("data-pdf-url") {
+             let _ = web_sys::Url::revoke_object_url(&previous);
+         }
+         old.remove();
+     }
+     let link = document.create_element("a").map_err(js_error)?
+         .dyn_into::<web_sys::HtmlAnchorElement>().map_err(|_| "could not create PDF preview link".to_string())?;
+     link.set_id("cadcraft-pdf-print");
+     link.set_href(url);
+     link.set_target("_blank");
+     link.set_rel("noopener");
+     link.set_text_content(Some("開啟 PDF／列印"));
+     link.set_attribute("data-pdf-url", url).map_err(js_error)?;
+     link.set_attribute("style", "position:fixed;right:20px;bottom:48px;z-index:2147483647;background:#245b91;color:white;padding:12px 18px;border-radius:6px;font:16px sans-serif;text-decoration:none").map_err(js_error)?;
+     body.append_child(&link).map_err(js_error)?;
+     Ok(())
+ }
