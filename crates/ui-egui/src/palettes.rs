@@ -743,7 +743,7 @@ fn report_bad(app: &mut CadApp, bad: Option<String>) {
 /// A drop-down of `items` showing `current`; returns the item clicked.
 fn pick_menu(ui: &mut egui::Ui, current: &str, items: impl IntoIterator<Item = String>) -> Option<String> {
     // Names are the drawing's own; only the ByLayer/ByBlock keywords are translated.
-    let shown = |s: &str| if ["ByLayer", "ByBlock"].contains(&s) { crate::i18n::t(s).to_string() } else { s.to_string() };
+    let shown = |s: &str| if ["ByLayer", "ByBlock"].iter().any(|k| s.eq_ignore_ascii_case(k)) { crate::i18n::t(if s.eq_ignore_ascii_case("ByLayer") { "ByLayer" } else { "ByBlock" }).to_string() } else { s.to_string() };
     let mut out = None;
     ui.menu_button(shown(current), |ui| {
         // A drawing can have more layers or linetypes than fit on the screen (#3400).
@@ -1096,7 +1096,7 @@ pub(crate) fn properties_section(app: &mut CadApp, ui: &mut egui::Ui) {
                 }
             });
         });
-        prop_row(ui, "Transparency", |ui| unavailable(ui, "ByLayer"));
+        prop_row(ui, "Transparency", |ui| unavailable(ui, crate::i18n::t("ByLayer")));
         prop_row(ui, "Thickness", |ui| {
             if let Some(f) = number(edit_field(ui, ui.scope_id().with("cur_thickness"), len(h.f64("THICKNESS", 0.0))), &mut bad) {
                 act("setvar", json!({ "name": "THICKNESS", "value": f }));
@@ -1142,7 +1142,7 @@ pub(crate) fn properties_section(app: &mut CadApp, ui: &mut egui::Ui) {
                     act("plotstyle", json!({ "name": n }));
                 }
             }),
-            None => prop_row(ui, "Plot style", |ui| read_only(ui, "ByColor")),
+            None => prop_row(ui, "Plot style", |ui| read_only(ui, crate::i18n::t("ByColor"))),
         }
         // New... and Edit... open the Plot Style Manager (after this palette's own command).
         let manager = plot_style_table_row(ui, d, &sheet, &current, &mut act);

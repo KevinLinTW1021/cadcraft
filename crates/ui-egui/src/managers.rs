@@ -729,9 +729,9 @@ fn page_rows(
     placement: Option<(&mut bool, &mut [f64; 2], bool)>,
 ) -> Option<(&'static str, Value)> {
     let mut change = None;
-    ui.label("Printer/plotter");
-    egui::ComboBox::from_id_salt(salt.with("device")).selected_text(device_label(page)).width(190.0).show_ui(ui, |ui| {
-        if ui.selectable_label(device_label(page) == "None", "None").on_hover_text("PDF on the paper chosen below").clicked()
+    ui.label(crate::i18n::t("Printer/plotter"));
+    egui::ComboBox::from_id_salt(salt.with("device")).selected_text(if device_label(page) == "None" { crate::i18n::t("None") } else { device_label(page) }).width(190.0).show_ui(ui, |ui| {
+        if ui.selectable_label(device_label(page) == "None", crate::i18n::t("None")).on_hover_text("PDF on the paper chosen below").clicked()
             && device_label(page) != "None"
         {
             change = Some(("device", json!("None")));
@@ -748,7 +748,7 @@ fn page_rows(
     ui.end_row();
     // The device's papers, else the standard sizes.
     let device = choices.devices.iter().find(|dv| dv.name.eq_ignore_ascii_case(&page.device));
-    ui.label("Paper size");
+    ui.label(crate::i18n::t("Paper size"));
     egui::ComboBox::from_id_salt(salt.with("paper")).selected_text(page.paper.as_str()).width(190.0).show_ui(ui, |ui| match device {
         Some(dev) => {
             for p in &dev.papers {
@@ -766,12 +766,12 @@ fn page_rows(
         }
     });
     ui.end_row();
-    ui.label("Orientation");
+    ui.label(crate::i18n::t("Orientation"));
     ui.horizontal(|ui| {
-        if ui.radio(!page.landscape, "Portrait").clicked() && page.landscape {
+        if ui.radio(!page.landscape, crate::i18n::t("Portrait")).clicked() && page.landscape {
             change = Some(("landscape", json!(false)));
         }
-        if ui.radio(page.landscape, "Landscape").clicked() && !page.landscape {
+        if ui.radio(page.landscape, crate::i18n::t("Landscape")).clicked() && !page.landscape {
             change = Some(("landscape", json!(true)));
         }
     });
@@ -793,11 +793,11 @@ fn page_rows(
         .on_hover_text(crate::tl!("What one paper-space unit is on this layout"));
         ui.end_row();
     }
-    ui.label("Plot area");
+    ui.label(crate::i18n::t("Plot area"));
     ui.add_enabled_ui(rows.areas.len() > 1, |ui| {
-        egui::ComboBox::from_id_salt(salt.with("area")).selected_text(area_label(&page.plot_area)).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt(salt.with("area")).selected_text(crate::i18n::t(area_label(&page.plot_area))).show_ui(ui, |ui| {
             for a in rows.areas {
-                if ui.selectable_label(page.plot_area == *a, area_label(a)).clicked() && page.plot_area != *a {
+                if ui.selectable_label(page.plot_area == *a, crate::i18n::t(area_label(a))).clicked() && page.plot_area != *a {
                     change = Some(("plotArea", json!(a)));
                 }
             }
@@ -806,20 +806,20 @@ fn page_rows(
     ui.end_row();
     ui.label("");
     let mut fit = page.scale_to_fit;
-    if ui.checkbox(&mut fit, "Fit to paper").changed() {
+    if ui.checkbox(&mut fit, crate::i18n::t("Fit to paper")).changed() {
         change = Some(("scaleToFit", json!(fit)));
     }
     ui.end_row();
     if let Some((center, offset_mm, supported)) = placement {
-        ui.label("Plot offset");
-        ui.add_enabled_ui(supported, |ui| ui.checkbox(center, "Center the plot")).response.on_hover_text(if supported {
+        ui.label(crate::i18n::t("Plot offset"));
+        ui.add_enabled_ui(supported, |ui| ui.checkbox(center, crate::i18n::t("Center the plot"))).response.on_hover_text(if supported {
             "Center the plotted model bounds on the printable area"
         } else {
             "Model-space offset placement is not supported by SVG"
         });
         ui.end_row();
         for (i, label) in [(0, "X offset (mm)"), (1, "Y offset (mm)")] {
-            let field_label = ui.label(label);
+            let field_label = ui.label(crate::i18n::t(label));
             ui.add_enabled_ui(supported && !*center, |ui| {
                 if let Some(v) = num_field(ui, ("plot_offset", i), offset_mm[i], Some(field_label.id)) {
                     offset_mm[i] = v;
@@ -836,7 +836,7 @@ fn page_rows(
         }
     }
     if rows.scale {
-        let label = ui.label("Scale");
+        let label = ui.label(crate::i18n::t("Scale"));
         ui.add_enabled_ui(!page.scale_to_fit, |ui| {
             if let Some(v) = expr_field(ui, salt.with("scale"), &fmt_num(page.scale), Some(label.id)).and_then(|t| parse_ratio(&t)) {
                 change = Some(("scale", json!(v)));
@@ -849,31 +849,31 @@ fn page_rows(
     if rows.center {
         ui.label("");
         let mut center = page.center;
-        if ui.checkbox(&mut center, "Center the plot").changed() {
+        if ui.checkbox(&mut center, crate::i18n::t("Center the plot")).changed() {
             change = Some(("center", json!(center)));
         }
         ui.end_row();
     }
     ui.label("");
     let mut lw = page.lineweights;
-    if ui.checkbox(&mut lw, "Plot object lineweights").changed() {
+    if ui.checkbox(&mut lw, crate::i18n::t("Plot object lineweights")).changed() {
         change = Some(("lineweights", json!(lw)));
     }
     ui.end_row();
     ui.label("");
     let mut transparency = page.plot_transparency;
     if ui
-        .checkbox(&mut transparency, "Plot transparency")
+        .checkbox(&mut transparency, crate::i18n::t("Plot transparency"))
         .on_hover_text("Plot objects with their transparency (PLOTTRANSPARENCYOVERRIDE can override it)")
         .changed()
     {
         change = Some(("plotTransparency", json!(transparency)));
     }
     ui.end_row();
-    let label = ui.label("Plot style table");
+    let label = ui.label(crate::i18n::t("Plot style table"));
     ui.horizontal(|ui| {
-        let menu = egui::ComboBox::from_id_salt(salt.with("styles")).selected_text(style_label(page)).width(190.0).show_ui(ui, |ui| {
-            if ui.selectable_label(style_label(page) == "None", "None").clicked() && style_label(page) != "None" {
+        let menu = egui::ComboBox::from_id_salt(salt.with("styles")).selected_text(if style_label(page) == "None" { crate::i18n::t("None") } else { style_label(page) }).width(190.0).show_ui(ui, |ui| {
+            if ui.selectable_label(style_label(page) == "None", crate::i18n::t("None")).clicked() && style_label(page) != "None" {
                 change = Some(("plotStyleTable", json!("None")));
             }
             for name in &choices.styles {
@@ -1103,10 +1103,10 @@ fn plot(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action {
     let (mut cancel, mut action, mut pick, mut preview) = (false, None, false, false);
     let mut menu = None;
     let center = ctx.content_rect().center();
-    egui::Window::new("Plot").open(open).collapsible(false).resizable(false).pivot(egui::Align2::CENTER_CENTER).default_pos(center).show(ctx, |ui| {
+    egui::Window::new(crate::i18n::t("Plot")).open(open).collapsible(false).resizable(false).pivot(egui::Align2::CENTER_CENTER).default_pos(center).show(ctx, |ui| {
         egui::Grid::new("plot_target").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-            ui.label("Layout");
-            egui::ComboBox::from_id_salt("plot_layout").selected_text(st.target.as_str()).width(190.0).show_ui(ui, |ui| {
+            ui.label(crate::i18n::t("Layout"));
+            egui::ComboBox::from_id_salt("plot_layout").selected_text(if st.target == "Model" { crate::i18n::t("Model") } else { st.target.as_str() }).width(190.0).show_ui(ui, |ui| {
                 for n in &targets {
                     if ui.selectable_label(*n == st.target, n).clicked() && *n != st.target {
                         st.page = plot_page(d, n);
@@ -1134,7 +1134,7 @@ fn plot(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action {
                 }
                 if model && st.page.plot_area == "window" {
                     for (i, label) in [(0, "First corner"), (2, "Opposite corner")] {
-                        ui.label(label);
+                        ui.label(crate::i18n::t(label));
                         ui.horizontal(|ui| {
                             for (j, axis) in ["X", "Y"].iter().enumerate() {
                                 let axis_label = ui.label(*axis);
@@ -1149,7 +1149,7 @@ fn plot(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action {
                         ui.end_row();
                     }
                     ui.label("");
-                    pick = ui.button("Window <").on_hover_text("Pick the window's corners in the drawing").clicked();
+                    pick = ui.button(crate::i18n::t("Window <")).on_hover_text("Pick the window's corners in the drawing").clicked();
                     ui.end_row();
                 }
             });
@@ -1158,10 +1158,10 @@ fn plot(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action {
         ui.separator();
         ui.horizontal(|ui| {
             if model {
-                if ui.button("Apply to Layout").on_hover_text("Remember this plot style table for Model").clicked() {
+                if ui.button(crate::i18n::t("Apply to Layout")).on_hover_text("Remember this plot style table for Model").clicked() {
                     action = Some(("pagesetup", json!({ "layout": "Model", "plotStyleTable": style_label(&st.page) })));
                 }
-            } else if ui.button("Apply to Layout").on_hover_text("Save these settings in the layout's page setup").clicked() {
+            } else if ui.button(crate::i18n::t("Apply to Layout")).on_hover_text("Save these settings in the layout's page setup").clicked() {
                 let page = &st.page;
                 action = Some((
                     "pagesetup",
@@ -1176,10 +1176,10 @@ fn plot(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action {
                     }),
                 ));
             }
-            preview = ui.button("Preview").on_hover_text("The sheet as these settings plot it").clicked();
+            preview = ui.button(crate::i18n::t("Preview")).on_hover_text("The sheet as these settings plot it").clicked();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                cancel = ui.button("Cancel").clicked();
-                ok |= ui.button("OK").clicked();
+                cancel = ui.button(crate::i18n::t("Cancel")).clicked();
+                ok |= ui.button(crate::i18n::t("OK")).clicked();
             });
         });
     });
