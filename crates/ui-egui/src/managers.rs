@@ -972,6 +972,7 @@ const MODEL_AREAS: &[&str] = &["extents", "display", "limits", "window"];
 #[derive(Clone)]
 struct PlotState {
     generation: u32,
+    unit_mm: f64,
     /// "Model" or a layout name.
     target: String,
     page: cadcraft_doc::PageSetup,
@@ -1086,6 +1087,10 @@ fn plot(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action {
         }
         PlotState {
             generation,
+            unit_mm: match d.header.i64("INSUNITS", 0) {
+                1 => 25.4, 2 => 304.8, 4 => 1.0, 5 => 10.0, 6 => 1000.0,
+                _ => 1.0,
+            },
             page: plot_page(d, &target),
             target,
             window: [ext.min.x, ext.min.y, ext.max.x, ext.max.y],
@@ -1130,6 +1135,41 @@ fn plot(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action {
                         menu = Some((k, v));
                     } else {
                         apply_page_change(&mut st.page, k, &v);
+                    }
+                }
+                if model {
+                    ui.label(crate::i18n::t("Drawing unit"));
+                    let units = [(1.0, "mm"), (25.4, "inch"), (10.0, "cm"), (1000.0, "m"), (304.8, "ft")];
+                    let old = st.unit_mm;
+                    egui::ComboBox::from_id_salt("plot_drawing_unit")
+                        .selected_text(units.iter().find(|(v, _)| *v == st.unit_mm).map_or("mm", |(_, n)| *n))
+                        .show_ui(ui, |ui| {
+                            for (v, n) in units {
+                                ui.selectable_value(&mut st.unit_mm, v, n);
+                            }
+                        });
+                    if old != st.unit_mm {
+                        st.page.scale = st.page.scale / old * st.unit_mm;
+                    }
+                    ui.end_row();
+                    ui.label(crate::i18n::t("Engineering scale"));
+                    let ratio = st.page.scale / st.unit_mm;
+                    let presets = [(1.0, "1:1"), (0.5, "1:2"), (0.2, "1:5"), (0.1, "1:10"), (0.05, "1:20"), (0.02, "1:50"), (0.01, "1:100"), (2.0, "2:1"), (5.0, "5:1")];
+                    egui::ComboBox::from_id_salt("plot_engineering_scale")
+                        .selected_text(if st.page.scale_to_fit { crate::i18n::t("Fit to paper") } else { presets.iter().find(|(v, _)| (ratio - v).abs() < 1e-9).map_or(crate::i18n::t("Custom scale"), |(_, n)| *n) })
+                        .show_ui(ui, |ui| {
+                            for (v, n) in presets {
+                                if ui.selectable_label(!st.page.scale_to_fit && (ratio-v).abs() < 1e-9, n).clicked() {
+                                    st.page.scale_to_fit = false;
+                                    st.page.scale = v * st.unit_mm;
+                                }
+                            }
+                        });
+                    ui.end_row();
+                    if d.header.i64("INSUNITS", 0) == 0 {
+                        ui.label("");
+                        ui.label(crate::i18n::t("Drawing units unspecified; verify units"));
+                        ui.end_row();
                     }
                 }
                 if model && st.page.plot_area == "window" {

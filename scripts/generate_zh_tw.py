@@ -7,6 +7,10 @@ import re
 root = Path(__file__).resolve().parents[1] / "crates/ui-egui/src/i18n"
 terms = {"多段線":"聚合線","視口":"視埠","圖塊參照":"圖塊參考","塊":"塊","捕捉":"鎖點","對象":"物件","文件":"檔案","默認":"預設","保存":"儲存","打印":"列印","撤銷":"復原","軟件":"軟體","添加":"新增","陣列":"陣列"}
 overrides = {
+    "Drawing unit": "繪圖單位",
+    "Engineering scale": "工程圖比例",
+    "Custom scale": "自訂比例",
+    "Drawing units unspecified; verify units": "圖檔未指定單位，請確認繪圖單位",
     "Plot": "列印",
     "Layout": "配置",
     "Model": "模型",
